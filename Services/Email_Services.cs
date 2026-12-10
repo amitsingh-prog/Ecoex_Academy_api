@@ -25,10 +25,12 @@ namespace Ecoeex_Academy_Api.Services
 
         public AppDbContext _context { get; set; }
         private readonly IWebHostEnvironment _environment;
-        public Email_Services(AppDbContext db, IWebHostEnvironment environment)
+        private readonly IConfiguration _config;
+        public Email_Services(AppDbContext db, IWebHostEnvironment environment, IConfiguration config)
         {
             _context = db;
             _environment = environment;
+            _config = config;
         }
 
         public class Response
@@ -38,7 +40,8 @@ namespace Ecoeex_Academy_Api.Services
         }
 
 
-        private readonly string brevokey = "xsmtpsib-647c52389c8d0102ec471fa36e5027450a5f6fbaf1f665709b1494c04c43aae4-nq3qXtUwop04JqDY";
+        //private readonly string brevokey = _config["Smtp:BrevoKey"];
+        //private readonly string brevokey = "xsmtpsib-647c52389c8d0102ec471fa36e5027450a5f6fbaf1f665709b1494c04c43aae4-nq3qXtUwop04JqDY";
         public async Task<Response> SendOtpAsync(string email, string purpose, string targetType)
         {
             try
@@ -64,17 +67,18 @@ namespace Ecoeex_Academy_Api.Services
 
 
                 // 📧 Brevo SMTP Config (same as your leave API)
-                var smtp = new SmtpClient
+                using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
                     DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(
-                        "info@ecoex.market",
-                       brevokey
-                    )
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
                 var fromAddress =
@@ -327,17 +331,20 @@ namespace Ecoeex_Academy_Api.Services
         {
             try
             {
-                var smtp = new SmtpClient
+
+                // 📧 Brevo SMTP Config (same as your leave API)
+                using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
                     DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(
-                        "info@ecoex.market",
-                        brevokey
-                        )
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
 
@@ -563,17 +570,20 @@ Empowering professionals with knowledge and skills.
                 // SMTP CONFIGURATION
                 // ==========================================
 
-                var smtp = new SmtpClient
+
+                // 📧 Brevo SMTP Config (same as your leave API)
+                using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
                     DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(
-                        "info@ecoex.market",
-                        brevokey
-                    )
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
 
@@ -950,14 +960,20 @@ Empowering professionals with knowledge and skills.
                 // SMTP CONFIGURATION
                 // ==========================================
 
-                var smtp = new SmtpClient
+
+                // 📧 Brevo SMTP Config (same as your leave API)
+                using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
                     DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
-                    Credentials = new NetworkCredential("info@ecoex.market", brevokey)
+                    Credentials = new NetworkCredential(
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
                 var fromAddress = new MailAddress("info@ecoex.market", "Ecoex Academy");
@@ -1611,17 +1627,20 @@ Empowering professionals with knowledge and skills.
                 // SMTP CONFIGURATION
                 // ==========================================
 
-                var smtp = new SmtpClient
+
+                // 📧 Brevo SMTP Config (same as your leave API)
+                using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
                     DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(
-                        "info@ecoex.market",
-                        brevokey
-                    )
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
 
@@ -1978,17 +1997,20 @@ Empowering professionals with knowledge and skills.
 
                 string formattedTime = formattedStartTime;
 
+
+                // 📧 Brevo SMTP Config (same as your leave API)
                 using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
                     DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(
-                        "info@ecoex.market",
-                        brevokey
-                    )
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
                 var fromAddress = new MailAddress(
@@ -2688,17 +2710,20 @@ Empowering professionals with knowledge and skills.
 
                 string formattedTime = formattedStartTime;
 
+
+                // 📧 Brevo SMTP Config (same as your leave API)
                 using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
                     DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(
-                        "info@ecoex.market",
-                        brevokey
-                    )
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
                 var fromAddress = new MailAddress(
@@ -3432,16 +3457,20 @@ Empowering professionals with knowledge and skills.
                 // SMTP Configuration
                 // -----------------------------------------
 
+
+                // 📧 Brevo SMTP Config (same as your leave API)
                 using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
                     DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(
-                        "info@ecoex.market",
-                        brevokey)
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
                 var fromAddress = new MailAddress(
@@ -3846,16 +3875,20 @@ Empowering professionals with knowledge and skills.
                 // SMTP Configuration
                 // -----------------------------------------
 
+
+                // 📧 Brevo SMTP Config (same as your leave API)
                 using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
                     DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(
-                        "info@ecoex.market",
-                        brevokey)
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
                 var fromAddress = new MailAddress(
@@ -4296,17 +4329,20 @@ Empowering professionals with knowledge and skills.
                 // SMTP Configuration
                 // ---------------------------------------------------------
 
+
+                // 📧 Brevo SMTP Config (same as your leave API)
                 using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
                     DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(
-                        "info@ecoex.market",
-                        brevokey
-                    )
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
                 var fromAddress = new MailAddress(
@@ -5512,18 +5548,20 @@ Empowering professionals with knowledge and skills.
                 // SMTP Configuration
                 // -----------------------------------------
 
-                using var smtp = new System.Net.Mail.SmtpClient
+
+                // 📧 Brevo SMTP Config (same as your leave API)
+                using var smtp = new SmtpClient
                 {
-                    Host = "smtp-relay.brevo.com",
-                    Port = 587,
-                    EnableSsl = true,
-                    DeliveryMethod =
-                        System.Net.Mail.SmtpDeliveryMethod.Network,
+                    Host = _config["Smtp:Host"]!,
+                    Port = _config.GetValue<int>("Smtp:Port", 587),
+                    EnableSsl = _config.GetValue<bool>("Smtp:EnableSsl", true),
+                    DeliveryMethod = SmtpDeliveryMethod.Network,
                     UseDefaultCredentials = false,
-                    Credentials = new System.Net.NetworkCredential(
-                        "info@ecoex.market",
-                        brevokey
-                    )
+                    Credentials = new NetworkCredential(
+          _config["Smtp:UserName"], _config["Smtp:BrevoKey"]
+
+
+      )
                 };
 
 

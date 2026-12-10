@@ -9,7 +9,6 @@ namespace Ecoex_Academy_Api.Models
     {
         [Key]
         public int Id { get; set; }
-
         public int UserID { get; set; }
 
         public int CourseID { get; set; }
