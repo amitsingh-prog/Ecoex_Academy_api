@@ -1,6 +1,7 @@
 ﻿using Ecoeex_Academy_Api.Data;
 using Ecoeex_Academy_Api.Model;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -78,6 +79,7 @@ namespace Ecoeex_Academy_Api.Controllers
         // LOGIN
         // =========================================================
 
+        [AllowAnonymous]
         [HttpPost("login")]
         public async Task<IActionResult> Login(LoginRequest request)
         {
@@ -141,6 +143,7 @@ namespace Ecoeex_Academy_Api.Controllers
         // REFRESH TOKEN
         // =========================================================
 
+        [AllowAnonymous]
         [HttpPost("refresh")]
         public async Task<IActionResult> Refresh(
             RefreshTokenRequest request)

@@ -1014,30 +1014,14 @@ namespace Ecoex_Academy_Api.Controllers
                     .Distinct()
                     .Count();
 
-                var revenueByCourse = await _context.tb_OrderCourses
-                    .AsNoTracking()
-                    .Where(oc =>
-                        oc.Order.Status != null &&
-                        oc.Order.Status.ToLower() == OrderPaid &&
-                        oc.Order.Payment != null &&
-                        oc.Order.Payment.Status != null &&
-                        oc.Order.Payment.Status.ToLower() == PaymentApproved)
-                    .GroupBy(oc => new
+                var revenueByCourse = (await GetRevenueByCourseAsync(cancellationToken))
+                    .Select(x => new CourseRevenueItem
                     {
-                        oc.CourseID,
-                        oc.Course.Name
+                        CourseId = x.CourseId,
+                        Course = x.Course,
+                        Revenue = x.Revenue
                     })
-                    .Select(g => new CourseRevenueItem
-                    {
-                        CourseId = g.Key.CourseID,
-                        Course = g.Key.Name ?? "Unknown",
-
-                        Revenue = Math.Round(
-                            g.Sum(oc => oc.Order.TotalAmount),
-                            2)
-                    })
-                    .OrderByDescending(x => x.Revenue)
-                    .ToListAsync(cancellationToken);
+                    .ToList();
 
 
                 var leadingCourse = courseDemand
@@ -1196,48 +1180,17 @@ namespace Ecoex_Academy_Api.Controllers
 
                 if (type == "revenue")
                 {
-                    var query = _context.tb_OrderCourses
-                        .AsNoTracking()
-                        .Where(oc =>
-                            oc.Order.Status != null &&
-                            oc.Order.Status.ToLower() == OrderPaid &&
-                            oc.Order.Payment != null &&
-                            oc.Order.Payment.Status != null &&
-                            oc.Order.Payment.Status.ToLower() == PaymentApproved)
-                        .GroupBy(oc => new
-                        {
-                            oc.CourseID,
-                            oc.Course.Name
-                        })
-                        .Select(g => new
-                        {
-                            courseId = g.Key.CourseID,
-
-                            course = g.Key.Name ?? "Unknown",
-
-                            orders = g.Select(x => x.OrderId)
-                                .Distinct()
-                                .Count(),
-
-                            revenue = Math.Round(
-                                g.Sum(x => x.Order.TotalAmount),
-                                2)
-                        })
-                        .OrderByDescending(x => x.revenue);
-
-                    var total = await query.CountAsync(cancellationToken);
-
-                    var items = await query
-                        .Skip((page - 1) * pageSize)
-                        .Take(pageSize)
-                        .ToListAsync(cancellationToken);
+                    var revenue = await GetRevenueByCourseAsync(cancellationToken);
 
                     return Ok(new
                     {
-                        total,
+                        total = revenue.Count,
                         page,
                         pageSize,
-                        items
+                        items = revenue
+                            .Skip((page - 1) * pageSize)
+                            .Take(pageSize)
+                            .ToList()
                     });
                 }
 
@@ -1266,6 +1219,44 @@ namespace Ecoex_Academy_Api.Controllers
 
 
 
+
+        // An order's amount is split between its courses, so a two-course order
+        // is not counted twice.
+        private async Task<List<CourseRevenueSummary>> GetRevenueByCourseAsync(
+            CancellationToken cancellationToken)
+        {
+            var rows = await _context.tb_OrderCourses
+                .AsNoTracking()
+                .Where(oc =>
+                    oc.Order.Status != null &&
+                    oc.Order.Status.ToLower() == OrderPaid &&
+                    oc.Order.Payment != null &&
+                    oc.Order.Payment.Status != null &&
+                    oc.Order.Payment.Status.ToLower() == PaymentApproved)
+                .Select(oc => new
+                {
+                    oc.CourseID,
+                    CourseName = oc.Course.Name,
+                    oc.OrderId,
+                    oc.Order.TotalAmount,
+                    OrderCourseCount = _context.tb_OrderCourses
+                        .Count(x => x.OrderId == oc.OrderId)
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows
+                .GroupBy(x => new { x.CourseID, x.CourseName })
+                .Select(g => new CourseRevenueSummary(
+                    g.Key.CourseID,
+                    g.Key.CourseName ?? "Unknown",
+                    g.Select(x => x.OrderId).Distinct().Count(),
+                    Math.Round(g.Sum(x => x.TotalAmount / x.OrderCourseCount), 2)))
+                .OrderByDescending(x => x.Revenue)
+                .ToList();
+        }
+
+        private sealed record CourseRevenueSummary(
+            int? CourseId, string Course, int Orders, decimal Revenue);
 
         [HttpGet("group/cards")]
         public async Task<ActionResult<GroupSalesCardsResponse>> GetGroupCards(
@@ -1374,6 +1365,11 @@ namespace Ecoex_Academy_Api.Controllers
 
                         groupCode = g.GroupCode,
 
+                        primaryUser = _context.tb_RegistrationGroupMembers
+                            .Where(m => m.GroupId == g.GroupId)
+                            .Select(m => m.PrimaryUser!.Name)
+                            .FirstOrDefault(),
+
                         status = g.Status,
 
                         createdAt = g.CreatedAt,
@@ -1424,7 +1420,7 @@ namespace Ecoex_Academy_Api.Controllers
         {
 
             DateTime today = DateTime.Now;
-            DateTime lastsixthday = DateTime.Now.AddDays(-6);
+            DateTime lastsixthday = DateTime.Today.AddDays(-6);
             var graphData_revenue = await _context.tb_Orders
                 .AsNoTracking()
                 .Where(o =>
@@ -1529,7 +1525,6 @@ namespace Ecoex_Academy_Api.Controllers
             try
             {
                 var socialMediaCount = await _context.tb_social_media_count
-                    .AsNoTracking()
                     .FirstOrDefaultAsync(s => s.SocialMedia == obj.SocialMedia);
 
                 if (socialMediaCount == null)

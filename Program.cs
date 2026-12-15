@@ -2,6 +2,7 @@ using Ecoeex_Academy_Api.Data;
 using Ecoeex_Academy_Api.Services;
 using Ecoex_Academy_Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -42,6 +43,8 @@ builder.Services.AddScoped<
     CertificateServices
 >();
 builder.Services.AddScoped<ReminderService>();
+builder.Services.AddScoped<KnowledgeImageService>();
+builder.Services.AddScoped<KnowledgeHtmlService>();
 
 builder.Services.AddScoped<CertificateBackgroundService>();
 
@@ -121,7 +124,14 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 // AUTHORIZATION
 // ============================================================
 
-builder.Services.AddAuthorization();
+// Every endpoint requires a logged-in admin unless it is marked [AllowAnonymous].
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .RequireRole("Admin")
+        .Build();
+});
 
 
 
@@ -164,6 +174,9 @@ app.UseSwaggerUI();
 // ============================================================
 
 app.UseHttpsRedirection();
+
+// Public images uploaded for the Knowledge module.
+app.UseStaticFiles();
 
 app.UseHangfireDashboard("/hangfire");
 

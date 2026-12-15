@@ -34,6 +34,11 @@ namespace Ecoeex_Academy_Api.Data
         // Existing table
         public DbSet<tb_userdetail> tb_userdetail { get; set; }
 
+        // Knowledge module (db/knowledge.sql)
+        public DbSet<KnowledgeSettings> knowledge_settings { get; set; }
+        public DbSet<KnowledgeMaster> knowledge_master { get; set; }
+        public DbSet<KnowledgeDetail> knowledge_master_details { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

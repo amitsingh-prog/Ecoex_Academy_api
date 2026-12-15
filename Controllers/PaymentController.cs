@@ -110,7 +110,7 @@ namespace Ecoeex_Academy_Api.Controllers
 
             if (payment.Status == "Approved")
             {
-                //  return BadRequest(new { message = "Payment already approved." });
+                return BadRequest(new { message = "Payment already approved." });
             }
 
             payment.Status = "Approved";
@@ -190,7 +190,7 @@ namespace Ecoeex_Academy_Api.Controllers
             {
                 return Ok(new
                 {
-                    message = "Payment approved, but approval email could not be sent.",
+                    message = "Payment rejected, but rejection email could not be sent.",
                     emailMessage = emailResponse.Message
                 });
 
