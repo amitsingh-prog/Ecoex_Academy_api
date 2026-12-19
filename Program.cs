@@ -1,3 +1,5 @@
+using Ecoex_Academy_Api.Services.Admin;
+using Ecoex_Academy_Api.Services.Academy;
 using Ecoeex_Academy_Api.Data;
 using Ecoeex_Academy_Api.Services;
 using Ecoex_Academy_Api.Services;
@@ -42,6 +44,14 @@ builder.Services.AddScoped<
     ICertificateServices,
     CertificateServices
 >();
+// Academy site: sign-in tokens, Google check, order links and payment screenshots.
+builder.Services.AddSingleton<StudentTokens>();
+builder.Services.AddSingleton<OrderLink>();
+builder.Services.AddSingleton<IGoogleIdentity, GoogleIdentity>();
+builder.Services.AddScoped<IFileUploadService, FileUploadService>();
+
+builder.Services.AddScoped<AdminPurchaseService>();
+builder.Services.AddScoped<SessionMailer>();
 builder.Services.AddScoped<ReminderService>();
 builder.Services.AddScoped<KnowledgeImageService>();
 builder.Services.AddScoped<KnowledgeHtmlService>();
@@ -125,6 +135,21 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 // ============================================================
 
 // Every endpoint requires a logged-in admin unless it is marked [AllowAnonymous].
+// Second token type, for Academy users. Its audience is different from the admin one.
+builder.Services.AddAuthentication().AddJwtBearer(StudentTokens.Scheme, options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = builder.Configuration["Jwt:Issuer"],
+        ValidAudience = StudentTokens.Audience(builder.Configuration),
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
+    };
+});
+
 builder.Services.AddAuthorization(options =>
 {
     options.FallbackPolicy = new AuthorizationPolicyBuilder()

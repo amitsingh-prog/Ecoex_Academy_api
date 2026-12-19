@@ -12,6 +12,7 @@ namespace Ecoeex_Academy_Api.Model
         public string Purpose { get; set; } = null!;
         public DateTime ExpiresAt { get; set; }
         public DateTime? ConsumedAt { get; set; }
+        public DateTime? VerifiedAt { get; set; }
         public DateTime CreatedAt { get; set; }
 
     }

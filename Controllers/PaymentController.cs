@@ -37,6 +37,7 @@ namespace Ecoeex_Academy_Api.Controllers
                     p.ReviewedByAdminEmail,
                     p.ReviewedAt,
                     p.RejectionReason,
+                    p.PaymentImage,
                     Order = new
                     {
                         p.Order.OrderId,
@@ -54,6 +55,28 @@ namespace Ecoeex_Academy_Api.Controllers
                 .ToListAsync();
 
             return Ok(payments);
+        }
+
+        // Payment screenshot sent from the Academy site. Admins only; the files are not in the public web folder.
+        // Older screenshots ("/uploads/...") are on the Academy server; the panel loads those from there.
+        [HttpGet("{paymentId:int}/screenshot")]
+        public async Task<IActionResult> Screenshot(int paymentId, [FromServices] IWebHostEnvironment environment)
+        {
+            var path = await _context.tb_Payments
+                .Where(p => p.PaymentId == paymentId)
+                .Select(p => p.PaymentImage)
+                .FirstOrDefaultAsync();
+
+            const string prefix = "/private/payments/";
+            if (path == null || !path.StartsWith(prefix))
+                return NotFound(new { message = "Screenshot not found." });
+
+            var file = Path.Combine(environment.ContentRootPath, "App_Data", "payments", Path.GetFileName(path));
+            if (!System.IO.File.Exists(file))
+                return NotFound(new { message = "Screenshot not found." });
+
+            var type = file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+            return PhysicalFile(file, type);
         }
 
         [HttpGet("order/{orderId:int}")]

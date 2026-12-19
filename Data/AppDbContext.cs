@@ -34,6 +34,11 @@ namespace Ecoeex_Academy_Api.Data
         // Existing table
         public DbSet<tb_userdetail> tb_userdetail { get; set; }
 
+        // Admin bulk features (db/admin_bulk.sql)
+        public DbSet<CourseSession> tb_CourseSessions { get; set; }
+        public DbSet<ReminderSchedule> tb_ReminderSchedules { get; set; }
+        public DbSet<EmailDispatch> tb_EmailDispatches { get; set; }
+
         // Knowledge module (db/knowledge.sql)
         public DbSet<KnowledgeSettings> knowledge_settings { get; set; }
         public DbSet<KnowledgeMaster> knowledge_master { get; set; }
@@ -175,6 +180,23 @@ namespace Ecoeex_Academy_Api.Data
             modelBuilder.Entity<tb_joining_reminder>()
      .Property(x => x.ReminderEmailStatus)
      .HasConversion<string>();
+
+            // Admin bulk features
+            modelBuilder.Entity<CourseSession>().ToTable("tb_CourseSessions")
+                .HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseID)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ReminderSchedule>().ToTable("tb_ReminderSchedules")
+                .HasOne(x => x.Session).WithMany().HasForeignKey(x => x.SessionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<EmailDispatch>().ToTable("tb_EmailDispatches")
+                .HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<EmailDispatch>()
+                .HasIndex(x => new { x.SessionId, x.UserId }, "UX_EmailDispatches_Zoom")
+                .IsUnique().HasFilter("[MailType] = 'Zoom'");
+            modelBuilder.Entity<EmailDispatch>()
+                .HasIndex(x => new { x.ScheduleId, x.UserId }, "UX_EmailDispatches_Reminder")
+                .IsUnique().HasFilter("[ScheduleId] IS NOT NULL");
         }
     }
 }

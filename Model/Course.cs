@@ -15,6 +15,7 @@ namespace Ecoeex_Academy_Api.Model
         public string? ZoomMeetingId { get; set; }
         public bool IsActive { get; set; }
         public DateTime CreatedAt { get; set; }
+        public string? Status { get; set; }
 
         public ICollection<OrderCourse> OrderCourses { get; set; } = new List<OrderCourse>();
         public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();

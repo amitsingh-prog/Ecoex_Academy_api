@@ -1,0 +1,56 @@
+using Ecoeex_Academy_Api.Model;
+using System.Net.Mail;
+using System.Text.RegularExpressions;
+
+namespace Ecoex_Academy_Api.Services.Admin
+{
+    /// <summary>Checks and values for a user added by an Admin. The saved values match self-registration.</summary>
+    public static class AdminUserRules
+    {
+        public static string Email(string? email) => (email ?? "").Trim().ToLowerInvariant();
+
+        public static string? Check(string? name, string? email, string? mobile)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "Name is required.";
+            if (name.Trim().Length > 100) return "Name is too long (100 characters at most).";
+
+            var address = Email(email);
+            if (address.Length == 0) return "Email is required.";
+            if (address.Length > 150 || !MailAddress.TryCreate(address, out var parsed) || parsed.Address != address || !parsed.Host.Contains('.'))
+                return "Email is not valid.";
+
+            if (!string.IsNullOrWhiteSpace(mobile) && !Regex.IsMatch(mobile.Trim(), @"^\+?[0-9][0-9 \-]{6,18}$"))
+                return "Mobile number is not valid.";
+
+            return null;
+        }
+
+        /// <summary>The last 10 digits, so "+91 98765-43210" and "9876543210" count as the same number.</summary>
+        public static string MobileKey(string? mobile)
+        {
+            var digits = new string((mobile ?? "").Where(char.IsDigit).ToArray());
+            return digits.Length > 10 ? digits[^10..] : digits;
+        }
+
+        /// <summary>Values used on more than one row, with those row numbers as text.</summary>
+        public static Dictionary<string, string> Repeated(IEnumerable<(int Row, string Key)> values) =>
+            values.Where(v => v.Key.Length > 0)
+                .GroupBy(v => v.Key)
+                .Where(g => g.Count() > 1)
+                .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(v => v.Row)));
+
+        /// <summary>Same record the Academy sign-up creates, without the OTP step.</summary>
+        public static User NewUser(string name, string email, string? mobile) => new()
+        {
+            Name = name.Trim(),
+            Email = Email(email),
+            Mobile = mobile?.Trim() ?? "",
+            EmailVerified = true,
+            MobileVerified = false,
+            RegistrationType = "Individual",
+            UserType = "Primary",
+            AuthProvider = "Email",
+            CreatedAt = DateTime.Now
+        };
+    }
+}
