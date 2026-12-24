@@ -23,7 +23,7 @@ namespace Ecoex_Academy_Api.Controllers.Admin
 
         public record CourseRequest(
             string? CourseCode, string? Name, string? Description, decimal? Price, string? ThumbnailUrl,
-            DateTime? BatchStartDate, string? ZoomMeetingId, bool IsActive, bool IsCompleted);
+            DateTime? BatchStartDate, string? ZoomMeetingId, bool IsActive, bool IsCompleted, int? Intrested);
 
         [HttpGet("all")]
         public async Task<IActionResult> All()
@@ -87,12 +87,13 @@ namespace Ecoex_Academy_Api.Controllers.Admin
             var course = await _context.tb_Courses.FirstOrDefaultAsync(c => c.CourseID == id);
             if (course == null) return Missing();
 
-            var inUse = Conflict(new { message = "This course has orders, registrations or sessions, so it cannot be deleted. Make it inactive instead." });
+            var inUse = Conflict(new { message = "This course has orders, registrations, sessions or interested users, so it cannot be deleted. Make it inactive instead." });
             if (await _context.tb_OrderCourses.AnyAsync(x => x.CourseID == id) ||
                 await _context.tb_Enrollments.AnyAsync(x => x.CourseID == id) ||
                 await _context.tb_RecordingAccess.AnyAsync(x => x.CourseID == id) ||
                 await _context.tb_SessionParticipant.AnyAsync(x => x.CourseID == id) ||
-                await _context.tb_Certificate.AnyAsync(x => x.CourseID == id))
+                await _context.tb_Certificate.AnyAsync(x => x.CourseID == id) ||
+                await _context.user_intrested_courses.AnyAsync(x => x.CourseID == id))
                 return inUse;
 
             try
@@ -122,7 +123,8 @@ namespace Ecoex_Academy_Api.Controllers.Admin
             c.BatchStartDate,
             c.ZoomMeetingId,
             c.IsActive,
-            isCompleted = c.Status == Completed
+            isCompleted = c.Status == Completed,
+            intrested = c.Intrested == 2 ? 2 : 1
         };
 
         private Task<bool> CodeTakenAsync(CourseRequest r, int ownId)
@@ -140,6 +142,8 @@ namespace Ecoex_Academy_Api.Controllers.Admin
             if (r.Description?.Length > 4000) return "Description can be up to 4000 characters.";
             if (r.Price is null or < 0 or > 1000000) return "Enter a price from 0 to 10,00,000.";
             if (r.ZoomMeetingId?.Trim().Length > 50) return "Zoom meeting ID can be up to 50 characters.";
+
+            if (r.Intrested is not (null or 1 or 2)) return "Interested must be 1 or 2.";
 
             // A picture already on the course is kept as it is; a new one must be uploaded or be a web link.
             var picture = r.ThumbnailUrl?.Trim();
@@ -165,6 +169,8 @@ namespace Ecoex_Academy_Api.Controllers.Admin
             course.BatchStartDate = r.BatchStartDate?.Date;
             course.ZoomMeetingId = Text(r.ZoomMeetingId);
             course.IsActive = r.IsActive;
+            // Left out of the request: keep what the course has, 1 for a new one.
+            course.Intrested = r.Intrested ?? course.Intrested ?? 1;
             // The user site shows "Course Completed" for this value. Any other status is left alone.
             if (r.IsCompleted) course.Status = Completed;
             else if (course.Status == Completed) course.Status = null;

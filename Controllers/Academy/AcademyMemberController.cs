@@ -144,6 +144,7 @@ namespace Ecoex_Academy_Api.Controllers.Academy
 
                     .Where(c =>
                         c.IsActive &&
+                        c.Intrested != 2 &&
                         !purchasedCourseIds.Contains(
                             c.CourseID
                         )
@@ -204,6 +205,53 @@ namespace Ecoex_Academy_Api.Controllers.Academy
             }
         }
 
+        /// <summary>Records that the signed-in user is interested in a course. Asking again only updates the date.</summary>
+        [HttpPost("interests/{courseId:int}")]
+        public async Task<JsonResult> SaveInterest(int courseId)
+        {
+            var userId = GetUserId();
+
+            var course = await _context.tb_Courses.AsNoTracking()
+                .Where(x => x.CourseID == courseId && x.Intrested == 2)
+                .Select(x => new { x.Name })
+                .FirstOrDefaultAsync();
+            if (course == null)
+                return new JsonResult(new { success = false, message = "This course is not open for interest." });
+
+            var now = DateTime.UtcNow;
+            var row = await _context.user_intrested_courses
+                .FirstOrDefaultAsync(x => x.UserId == userId && x.CourseID == courseId);
+            var added = row == null;
+            if (row == null)
+                _context.user_intrested_courses.Add(new UserInterestedCourse
+                {
+                    UserId = userId, CourseID = courseId, CreatedAt = now, UpdatedAt = now
+                });
+            else
+                row.UpdatedAt = now;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException) when (added)
+            {
+                // The same request arrived twice at once and the other one added the row.
+                _context.ChangeTracker.Clear();
+                var existing = await _context.user_intrested_courses
+                    .FirstOrDefaultAsync(x => x.UserId == userId && x.CourseID == courseId);
+                if (existing == null) throw;
+                existing.UpdatedAt = now;
+                await _context.SaveChangesAsync();
+            }
+
+            return new JsonResult(new
+            {
+                success = true,
+                message = $"Thank you! We have noted your interest in {course.Name}."
+            });
+        }
+
         [HttpGet("catalogue")]
         public async Task<JsonResult> Catalogue([FromQuery] int? CourseId = null)
         {
@@ -228,6 +276,7 @@ namespace Ecoex_Academy_Api.Controllers.Academy
 
                     // If CourseId is provided, return only that course
                     (CourseId == null || x.CourseID == CourseId) &&
+                    x.Intrested != 2 &&
 
                     // Don't show already purchased courses
                     !purchasedCourseIds.Contains(x.CourseID)
@@ -277,6 +326,15 @@ namespace Ecoex_Academy_Api.Controllers.Academy
                     {
                         success = false,
                         message = "Please select at least one course."
+                    });
+                }
+
+                if (courses.Any(x => x.Intrested == 2))
+                {
+                    return new JsonResult(new
+                    {
+                        success = false,
+                        message = "This course is not open for enrolment yet."
                     });
                 }
 

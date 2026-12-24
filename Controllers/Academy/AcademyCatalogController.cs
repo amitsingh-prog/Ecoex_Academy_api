@@ -47,7 +47,8 @@ namespace Ecoex_Academy_Api.Controllers.Academy
                     price = x.Price,
                     thumbnailUrl = CourseImage.Url(origin, x.ThumbnailUrl),
                     batchStartDate = x.BatchStartDate,
-                    status = x.Status
+                    status = x.Status,
+                    intrested = x.Intrested == 2 ? 2 : 1
                 })
                 .ToListAsync();
 
@@ -97,7 +98,8 @@ namespace Ecoex_Academy_Api.Controllers.Academy
                     x.BatchStartDate,
                     //   x.ZoomMeetingId,
                     x.IsActive,
-                    x.CreatedAt
+                    x.CreatedAt,
+                    Intrested = x.Intrested == 2 ? 2 : 1
                 })
                 .FirstOrDefaultAsync();
 
