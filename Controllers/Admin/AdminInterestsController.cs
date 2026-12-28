@@ -33,7 +33,7 @@ namespace Ecoex_Academy_Api.Controllers.Admin
             var start = first - India;
             var end = last.AddDays(1) - India;
             // Only courses that are set to "Interested" now. Older rows stay saved and come back if it is set again.
-            var query = _context.user_intrested_courses.AsNoTracking()
+            var query = _context.UserInterestedCourses.AsNoTracking()
                 .Where(x => x.Course!.Intrested == 2)
                 .Where(x => x.CreatedAt >= start && x.CreatedAt < end && (courseId == null || x.CourseID == courseId));
 

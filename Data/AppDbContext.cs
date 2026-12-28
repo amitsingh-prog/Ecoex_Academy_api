@@ -38,7 +38,7 @@ namespace Ecoeex_Academy_Api.Data
         public DbSet<CourseSession> tb_CourseSessions { get; set; }
         public DbSet<ReminderSchedule> tb_ReminderSchedules { get; set; }
         public DbSet<EmailDispatch> tb_EmailDispatches { get; set; }
-        public DbSet<UserInterestedCourse> user_intrested_courses { get; set; }
+        public DbSet<UserInterestedCourse> UserInterestedCourses { get; set; }
 
         // Knowledge module (db/knowledge.sql)
         public DbSet<KnowledgeSettings> knowledge_settings { get; set; }
@@ -199,16 +199,41 @@ namespace Ecoeex_Academy_Api.Data
                 .HasIndex(x => new { x.ScheduleId, x.UserId }, "UX_EmailDispatches_Reminder")
                 .IsUnique().HasFilter("[ScheduleId] IS NOT NULL");
 
-            // "Interested" courses
-            modelBuilder.Entity<Course>().Property(x => x.Intrested).HasColumnName("intrested");
-            modelBuilder.Entity<UserInterestedCourse>().ToTable("user_intrested_courses")
-                .HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId)
+            //// "Interested" courses
+            //modelBuilder.Entity<Course>().Property(x => x.Intrested).HasColumnName("intrested");
+            //modelBuilder.Entity<UserInterestedCourse>().ToTable("UserInterestedCourse")
+            //    .HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId)
+            //    .OnDelete(DeleteBehavior.Cascade);
+            //modelBuilder.Entity<UserInterestedCourse>()
+            //    .HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseID)
+            //    .OnDelete(DeleteBehavior.Restrict);
+            //modelBuilder.Entity<UserInterestedCourse>()
+            //    .HasIndex(x => new { x.UserId, x.CourseID }, "UQ_user_intrested_courses").IsUnique();
+
+            // Interested courses
+            modelBuilder.Entity<Course>()
+                .Property(x => x.Intrested)
+                .HasColumnName("intrested");
+
+            modelBuilder.Entity<UserInterestedCourse>()
+                .ToTable("UserInterestedCourse");
+
+            modelBuilder.Entity<UserInterestedCourse>()
+                .HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+
             modelBuilder.Entity<UserInterestedCourse>()
-                .HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseID)
+                .HasOne(x => x.Course)
+                .WithMany()
+                .HasForeignKey(x => x.CourseID)
                 .OnDelete(DeleteBehavior.Restrict);
+
             modelBuilder.Entity<UserInterestedCourse>()
-                .HasIndex(x => new { x.UserId, x.CourseID }, "UQ_user_intrested_courses").IsUnique();
+                .HasIndex(x => new { x.UserId, x.CourseID })
+                .HasDatabaseName("UQ_user_intrested_courses")
+                .IsUnique();
         }
     }
 }

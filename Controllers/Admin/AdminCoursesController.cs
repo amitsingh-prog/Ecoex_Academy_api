@@ -93,7 +93,7 @@ namespace Ecoex_Academy_Api.Controllers.Admin
                 await _context.tb_RecordingAccess.AnyAsync(x => x.CourseID == id) ||
                 await _context.tb_SessionParticipant.AnyAsync(x => x.CourseID == id) ||
                 await _context.tb_Certificate.AnyAsync(x => x.CourseID == id) ||
-                await _context.user_intrested_courses.AnyAsync(x => x.CourseID == id))
+                await _context.UserInterestedCourses.AnyAsync(x => x.CourseID == id))
                 return inUse;
 
             try

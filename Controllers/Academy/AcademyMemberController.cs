@@ -209,7 +209,9 @@ namespace Ecoex_Academy_Api.Controllers.Academy
         [HttpPost("interests/{courseId:int}")]
         public async Task<JsonResult> SaveInterest(int courseId)
         {
-            var userId = GetUserId();
+            try
+            {
+                var userId = GetUserId();
 
             var course = await _context.tb_Courses.AsNoTracking()
                 .Where(x => x.CourseID == courseId && x.Intrested == 2)
@@ -219,37 +221,38 @@ namespace Ecoex_Academy_Api.Controllers.Academy
                 return new JsonResult(new { success = false, message = "This course is not open for interest." });
 
             var now = DateTime.UtcNow;
-            var row = await _context.user_intrested_courses
+            var row = await _context.UserInterestedCourses
                 .FirstOrDefaultAsync(x => x.UserId == userId && x.CourseID == courseId);
             var added = row == null;
             if (row == null)
-                _context.user_intrested_courses.Add(new UserInterestedCourse
+                _context.UserInterestedCourses.Add(new UserInterestedCourse
                 {
                     UserId = userId, CourseID = courseId, CreatedAt = now, UpdatedAt = now
                 });
             else
                 row.UpdatedAt = now;
 
-            try
-            {
+           
                 await _context.SaveChangesAsync();
+
+                return new JsonResult(new
+                {
+                    success = true,
+                    message = $"Thank you! We have noted your interest in {course.Name}."
+                });
+
             }
-            catch (DbUpdateException) when (added)
+            catch (Exception ex)  
             {
-                // The same request arrived twice at once and the other one added the row.
-                _context.ChangeTracker.Clear();
-                var existing = await _context.user_intrested_courses
-                    .FirstOrDefaultAsync(x => x.UserId == userId && x.CourseID == courseId);
-                if (existing == null) throw;
-                existing.UpdatedAt = now;
-                await _context.SaveChangesAsync();
+                return new JsonResult(new
+                {
+                    success = false,
+                    error= ex.Message,
+                    message = $"Exception error occurred."
+                });
             }
 
-            return new JsonResult(new
-            {
-                success = true,
-                message = $"Thank you! We have noted your interest in {course.Name}."
-            });
+       
         }
 
         [HttpGet("catalogue")]
