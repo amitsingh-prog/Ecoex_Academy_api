@@ -1,3 +1,4 @@
+using Ecoex_Academy_Api.Services.Admin;
 ﻿using Ecoeex_Academy_Api.Data;
 using Ecoeex_Academy_Api.Services;
 using Ecoex_Academy_Api.Enums;
@@ -10,14 +11,14 @@ namespace Ecoex_Academy_Api.Services
     public class ReminderService
     {
         private readonly AppDbContext _context;
-        private readonly IEmail_Services _emailService;
+        private readonly SessionMailer _mailer;
 
         public ReminderService(
             AppDbContext context,
-            IEmail_Services emailService)
+            SessionMailer mailer)
         {
             _context = context;
-            _emailService = emailService;
+            _mailer = mailer;
         }
 
         public async Task SendScheduledReminder(
@@ -27,117 +28,14 @@ namespace Ecoex_Academy_Api.Services
      DateTime sessionStartDateTime,
      DateTime sessionEndDateTime)
         {
-            // -----------------------------------------
-            // Get participant
-            // -----------------------------------------
+            // Jobs saved earlier carry fixed dates; the session saved by the Admin is used instead.
+            var session = await _context.UpcomingSessionAsync(courseID);
+            if (session == null) return;
 
-            var participant = await _context.tb_SessionParticipant
-                .FirstOrDefaultAsync(x =>
-                    x.Id == participantId &&
-                    x.UserID == userId &&
-                    x.CourseID == courseID);
+            var user = await _context.PaidUsers(courseID).FirstOrDefaultAsync(x => x.UserId == userId);
+            if (user == null || string.IsNullOrWhiteSpace(user.Email)) return;
 
-            if (participant == null)
-            {
-                return;
-            }
-
-            // -----------------------------------------
-            // Get user
-            // -----------------------------------------
-
-            var user = await _context.tb_Users
-                .FirstOrDefaultAsync(x => x.UserId == userId);
-
-            if (user == null || string.IsNullOrWhiteSpace(user.Email))
-            {
-                return;
-            }
-
-            // -----------------------------------------
-            // Check maximum 2 reminders
-            // -----------------------------------------
-
-            var reminderCount = await (
-                from reminder in _context.tb_joining_reminder
-                join sessionParticipant in _context.tb_SessionParticipant
-                    on reminder.SessionParticipantID equals sessionParticipant.Id
-                where sessionParticipant.CourseID == courseID
-                      && sessionParticipant.UserID == userId
-                select reminder
-            ).CountAsync();
-
-            if (reminderCount >= 2)
-            {
-                return;
-            }
-
-            // -----------------------------------------
-            // Create DB reminder
-            // -----------------------------------------
-
-            var reminderRecord = new tb_joining_reminder
-            {
-                SessionParticipantID = participantId,
-                ReminderEmailStatus = ZoomEmailStatus.Processing,
-                ReminderSentAt = null,
-                ReminderEmailResponse = null
-            };
-
-            _context.tb_joining_reminder.Add(reminderRecord);
-
-            await _context.SaveChangesAsync();
-
-            try
-            {
-                // -----------------------------------------
-                // Send Email
-                // -----------------------------------------
-                var emailResult =
-                    await _emailService.SendCourse1ReminderEmail(
-                        userId,
-                        sessionStartDateTime,
-                        sessionEndDateTime
-                    );
-
-                // -----------------------------------------
-                // Update DB
-                // -----------------------------------------
-
-                if (emailResult.Success)
-                {
-                    reminderRecord.ReminderEmailStatus =
-                        ZoomEmailStatus.Sent;
-
-                    reminderRecord.ReminderSentAt =
-                        DateTime.UtcNow;
-
-                    reminderRecord.ReminderEmailResponse =
-                        emailResult.Message;
-                }
-                else
-                {
-                    reminderRecord.ReminderEmailStatus =
-                        ZoomEmailStatus.Failed;
-
-                    reminderRecord.ReminderEmailResponse =
-                        emailResult.Message;
-                }
-
-                await _context.SaveChangesAsync();
-            }
-            catch (Exception ex)
-            {
-                reminderRecord.ReminderEmailStatus =
-                    ZoomEmailStatus.Failed;
-
-                reminderRecord.ReminderEmailResponse =
-                    ex.Message;
-
-                await _context.SaveChangesAsync();
-
-                throw;
-            }
+            await _mailer.SendReminderAsync(user, session);
         }
     }
 }

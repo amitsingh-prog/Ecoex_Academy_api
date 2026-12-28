@@ -1,3 +1,6 @@
+using Ecoex_Academy_Api.Services.Access;
+using Ecoex_Academy_Api.Services.Admin;
+using Ecoex_Academy_Api.Services.Mailing;
 ﻿using Ecoeex_Academy_Api.Data;
 using Ecoeex_Academy_Api.Model;
 using Ecoeex_Academy_Api.Services;
@@ -30,17 +33,25 @@ namespace Ecoex_Academy_Api.Controllers
         private readonly AppDbContext _context;
         private readonly IEmail_Services _emailService;
         private readonly ICertificateServices _certificateServices;
-        public SessionParticipantController(AppDbContext context, IEmail_Services emailService, ICertificateServices certificateServices)
+        private readonly SessionMailer _mailer;
+        private readonly MailQueue _queue;
+        public SessionParticipantController(AppDbContext context, IEmail_Services emailService, ICertificateServices certificateServices, SessionMailer mailer, MailQueue queue)
         {
             _context = context;
             _emailService = emailService;
             _certificateServices = certificateServices;
+            _mailer = mailer;
+            _queue = queue;
         }
+
+        // The address this request used, so footer links in queued emails are the same as in emails sent at once.
+        private string BaseUrl => $"{Request.Scheme}://{Request.Host}{Request.PathBase}";
 
         // =========================================================
         // GET ALL REGISTERED USERS
         // =========================================================
 
+        [Permit("sessions.view")]
         [HttpGet("Alluser_course1")]
         public async Task<IActionResult> GetAlluser_course1([FromQuery] int Tempc)
         {
@@ -70,6 +81,7 @@ namespace Ecoex_Academy_Api.Controllers
         }
 
 
+        [Permit("sessions.view")]
         [HttpGet("AllRegistreredUser")]
         public async Task<IActionResult> GetAllUserDetail([FromQuery] int courseID)
         {
@@ -106,6 +118,7 @@ namespace Ecoex_Academy_Api.Controllers
         // SEND ZOOM LINK
         // =========================================================
 
+        [Permit("sessions.send")]
         [HttpPost("send-zoom-link")]
         public async Task<IActionResult> SendZoomLink(
             [FromBody] List<Get_Participants> obj_participants,
@@ -135,193 +148,64 @@ namespace Ecoex_Academy_Api.Controllers
                     );
                 }
 
-                if (string.IsNullOrWhiteSpace(course.ZoomMeetingId))
-                {
-                    return BadRequest(
-                        $"Zoom meeting link is not configured for course {courseID}."
-                    );
-                }
+                // The Zoom details are the ones the Admin saved under Sessions.
+                var session = await _context.UpcomingSessionAsync(courseID);
+                if (session == null)
+                    return BadRequest($"No upcoming session with Zoom details for course {courseID}. Add it under Sessions.");
+
+                // Only users with a paid order for this course.
+                var paid = (await _context.PaidUsers(courseID).Select(u => u.UserId).ToListAsync()).ToHashSet();
 
                 int total = obj_participants.Count;
                 int sent = 0;
                 int failed = 0;
                 int skipped = 0;
+                int queued = 0;
+                var useQueue = true;
+                var seen = new HashSet<int>();
+                var baseUrl = BaseUrl;
 
                 foreach (var participant in obj_participants)
                 {
+                    var user = paid.Contains(participant.UserId) && seen.Add(participant.UserId)
+                        ? await _context.tb_Users.FirstOrDefaultAsync(x => x.UserId == participant.UserId)
+                        : null;
+
+                    if (user == null || await _context.tb_SessionParticipant.AnyAsync(x =>
+                            x.UserID == user.UserId && x.CourseID == courseID &&
+                            x.ZoomEmailStatus == ZoomEmailStatus.Sent))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    var userId = user.UserId;
+                    if (useQueue && (useQueue = _queue.TryQueue(job => job.SessionZoom(userId, session.SessionId, baseUrl))))
+                    {
+                        queued++;
+                        continue;
+                    }
+
                     try
                     {
-                        if (participant.UserId <= 0)
-                        {
-                            skipped++;
-                            continue;
-                        }
-
-                        var user = await _context.tb_Users
-                            .FirstOrDefaultAsync(
-                                x => x.UserId == participant.UserId
-                            );
-
-                        if (user == null)
-                        {
-                            skipped++;
-                            continue;
-                        }
-
-                        var existingParticipant =
-                            await _context.tb_SessionParticipant
-                                .FirstOrDefaultAsync(x =>
-                                    x.UserID == user.UserId &&
-                                    x.CourseID == course.CourseID
-                                );
-
-                        SessionParticipant sessionParticipant;
-
-                        if (existingParticipant != null)
-                        {
-                            sessionParticipant = existingParticipant;
-
-                            if (sessionParticipant.ZoomEmailStatus ==
-                                ZoomEmailStatus.Sent)
-                            {
-                                skipped++;
-                                continue;
-                            }
-
-                            sessionParticipant.ZoomLink =
-                                course.ZoomMeetingId;
-
-                            sessionParticipant.ZoomEmailStatus =
-                                ZoomEmailStatus.Processing;
-
-                            sessionParticipant.ZoomEmailSentAt = null;
-
-                            sessionParticipant.ZoomEmailResponse = null;
-
-                            sessionParticipant.UpdatedAt =
-                                DateTime.UtcNow;
-                        }
-                        else
-                        {
-                            sessionParticipant =
-                                new SessionParticipant
-                                {
-                                    UserID = user.UserId,
-
-                                    CourseID = course.CourseID,
-
-                                    StartDateTime =
-                                        Convert.ToDateTime(
-                                            course.BatchStartDate
-                                        ),
-
-                                    EndDateTime = null,
-
-                                    ZoomLink =
-                                        course.ZoomMeetingId,
-
-                                    ZoomEmailStatus =
-                                        ZoomEmailStatus.Processing,
-
-                                    ZoomEmailSentAt = null,
-
-                                    ZoomEmailResponse = null,
-
-                                    CreatedAt = DateTime.UtcNow,
-
-                                    UpdatedAt = null
-                                };
-
-                            _context.tb_SessionParticipant
-                                .Add(sessionParticipant);
-                        }
-
-                        await _context.SaveChangesAsync();
-
-                        var emailResult =
-                            await _emailService.SendCourse1ZoomEmail(
-                                user.UserId,
-                                sessionParticipant.ZoomLink!,
-                                course.Name,
-                                sessionParticipant.StartDateTime,
-                                sessionParticipant.EndDateTime
-                            );
-
-                        if (emailResult.Success)
-                        {
-                            sessionParticipant.ZoomEmailStatus =
-                                ZoomEmailStatus.Sent;
-
-                            sessionParticipant.ZoomEmailSentAt =
-                                DateTime.UtcNow;
-
-                            sessionParticipant.ZoomEmailResponse =
-                                emailResult.Message;
-
-                            sessionParticipant.UpdatedAt =
-                                DateTime.UtcNow;
-
-                            sent++;
-                        }
-                        else
-                        {
-                            sessionParticipant.ZoomEmailStatus =
-                                ZoomEmailStatus.Failed;
-
-                            sessionParticipant.ZoomEmailSentAt =
-                                null;
-
-                            sessionParticipant.ZoomEmailResponse =
-                                emailResult.Message;
-
-                            sessionParticipant.UpdatedAt =
-                                DateTime.UtcNow;
-
-                            failed++;
-                        }
-
-                        await _context.SaveChangesAsync();
+                        if ((await _mailer.SendZoomAsync(user, session)).Success) sent++;
+                        else failed++;
                     }
-                    catch (Exception ex)
+                    catch (Exception)
                     {
                         failed++;
-
-                        var failedParticipant =
-                            await _context.tb_SessionParticipant
-                                .FirstOrDefaultAsync(x =>
-                                    x.UserID == participant.UserId &&
-                                    x.CourseID == course.CourseID
-                                );
-
-                        if (failedParticipant != null)
-                        {
-                            failedParticipant.ZoomEmailStatus =
-                                ZoomEmailStatus.Failed;
-
-                            failedParticipant.ZoomEmailResponse =
-                                ex.Message;
-
-                            failedParticipant.ZoomEmailSentAt =
-                                null;
-
-                            failedParticipant.UpdatedAt =
-                                DateTime.UtcNow;
-
-                            await _context.SaveChangesAsync();
-                        }
-
-                        continue;
                     }
                 }
 
                 return Ok(new
                 {
                     Success = true,
-                    Message = "Zoom email processing completed.",
+                    Message = queued > 0 ? "Zoom emails queued." : "Zoom email processing completed.",
                     Total = total,
                     Sent = sent,
                     Failed = failed,
-                    Skipped = skipped
+                    Skipped = skipped,
+                    Queued = queued
                 });
             }
             catch (Exception ex)
@@ -337,6 +221,7 @@ namespace Ecoex_Academy_Api.Controllers
         // SEND ZOOM REMINDER
         // =========================================================
 
+        [Permit("reminders.send")]
         [HttpPost("send-reminder")]
         public async Task<IActionResult> SendReminder([FromQuery] int courseID)
         {
@@ -362,169 +247,59 @@ namespace Ecoex_Academy_Api.Controllers
                 // 2. Get all registered users for this course
                 // -------------------------------------------------
 
-                var participants = await (
-                    from participant in _context.tb_SessionParticipant
-                    join user in _context.tb_Users
-                        on participant.UserID equals user.UserId
-                    where participant.CourseID == courseID
-                    select new
-                    {
-                        UserId = user.UserId,
-                        ParticipantId = participant.Id,
-                        Email = user.Email,
-                        Name = user.Name,
-                        StartDateTime = participant.StartDateTime
-                    }
-                ).ToListAsync();
+                var session = await _context.UpcomingSessionAsync(courseID);
+                if (session == null)
+                    return BadRequest($"No upcoming session for course {courseID}. Add it under Sessions.");
 
-                if (participants.Count == 0)
-                {
-                    return NotFound(
-                        $"No registered participants found for Course ID {courseID}."
-                    );
-                }
+                // Only users with a paid order for this course.
+                var users = await _context.PaidUsers(courseID).ToListAsync();
+                if (users.Count == 0)
+                    return NotFound($"No registered participants found for Course ID {courseID}.");
 
-                int total = participants.Count;
+                int total = users.Count;
                 int sent = 0;
                 int failed = 0;
                 int skipped = 0;
+                int queued = 0;
+                var useQueue = true;
+                var baseUrl = BaseUrl;
 
-                // -------------------------------------------------
-                // 3. Process every participant
-                // -------------------------------------------------
-
-                foreach (var participant in participants)
+                foreach (var user in users)
                 {
-                    tb_joining_reminder? reminder = null;
+                    if (string.IsNullOrWhiteSpace(user.Email))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    var userId = user.UserId;
+                    if (useQueue && (useQueue = _queue.TryQueue(job => job.SessionReminder(userId, session.SessionId, baseUrl))))
+                    {
+                        queued++;
+                        continue;
+                    }
 
                     try
                     {
-                        // -----------------------------------------
-                        // Validate email
-                        // -----------------------------------------
-
-                        if (string.IsNullOrWhiteSpace(participant.Email))
-                        {
-                            skipped++;
-                            continue;
-                        }
-
-                        // -----------------------------------------
-                        // Check maximum 2 reminders
-                        // for this user + course
-                        // -----------------------------------------
-
-                        var reminderCount = await (
-                            from reminderRecord in _context.tb_joining_reminder
-                            join sessionParticipant in _context.tb_SessionParticipant
-                                on reminderRecord.SessionParticipantID
-                                equals sessionParticipant.Id
-                            where sessionParticipant.CourseID == courseID
-                                  && sessionParticipant.UserID == participant.UserId
-                            select reminderRecord
-                        ).CountAsync();
-
-                        if (reminderCount >= 2)
-                        {
-                            skipped++;
-                            continue;
-                        }
-
-                        // -----------------------------------------
-                        // 4. Create reminder DB record
-                        // -----------------------------------------
-
-                        reminder = new tb_joining_reminder
-                        {
-                            SessionParticipantID = participant.ParticipantId,
-                            ReminderEmailStatus = ZoomEmailStatus.Processing,
-                            ReminderSentAt = null,
-                            ReminderEmailResponse = null
-                        };
-
-                        _context.tb_joining_reminder.Add(reminder);
-
-                        await _context.SaveChangesAsync();
-
-                        // -----------------------------------------
-                        // 5. Send email immediately
-                        // -----------------------------------------
-
-                        var emailResult = await _emailService
-                            .SendCourse1ReminderEmail(
-                                participant.UserId,
-                                new DateTime(2026, 9, 19, 11, 0, 0),
-                            new DateTime(2026, 9, 19, 13, 0, 0)
-                            );
-
-                        // -----------------------------------------
-                        // 6. Update DB based on email result
-                        // -----------------------------------------
-
-                        if (emailResult.Success)
-                        {
-                            reminder.ReminderEmailStatus =
-                                ZoomEmailStatus.Sent;
-
-                            reminder.ReminderSentAt =
-                                DateTime.UtcNow;
-
-                            reminder.ReminderEmailResponse =
-                                emailResult.Message;
-
-                            sent++;
-                        }
-                        else
-                        {
-                            reminder.ReminderEmailStatus =
-                                ZoomEmailStatus.Failed;
-
-                            reminder.ReminderSentAt = null;
-
-                            reminder.ReminderEmailResponse =
-                                emailResult.Message;
-
-                            failed++;
-                        }
-
-                        await _context.SaveChangesAsync();
+                        if ((await _mailer.SendReminderAsync(user, session)).Success) sent++;
+                        else failed++;
                     }
-                    catch (Exception ex)
+                    catch (Exception)
                     {
                         failed++;
-
-                        // -----------------------------------------
-                        // Update DB as Failed
-                        // -----------------------------------------
-
-                        if (reminder != null)
-                        {
-                            reminder.ReminderEmailStatus =
-                                ZoomEmailStatus.Failed;
-
-                            reminder.ReminderSentAt = null;
-
-                            reminder.ReminderEmailResponse =
-                                ex.Message;
-
-                            await _context.SaveChangesAsync();
-                        }
                     }
                 }
-
-                // -------------------------------------------------
-                // 7. Final Response
-                // -------------------------------------------------
 
                 return Ok(new
                 {
                     Success = true,
-                    Message = "Reminder email processing completed.",
+                    Message = queued > 0 ? "Reminder emails queued." : "Reminder email processing completed.",
                     CourseID = courseID,
                     Total = total,
                     Sent = sent,
                     Failed = failed,
-                    Skipped = skipped
+                    Skipped = skipped,
+                    Queued = queued
                 });
             }
             catch (Exception ex)
@@ -540,6 +315,7 @@ namespace Ecoex_Academy_Api.Controllers
         // SEND CERTIFICATE
         // =========================================================
 
+        [Permit("certificates.send")]
         [HttpPost("send-certificate")]
         public async Task<IActionResult> SendCertificate(
      [FromQuery] int courseID,
@@ -552,15 +328,23 @@ namespace Ecoex_Academy_Api.Controllers
                     return BadRequest("Invalid Course ID.");
                 }
 
-                await _certificateServices.SendCertificatesAsync(
-                    courseID,
-                    cancellationToken
-                );
+                if (await CertificateDates.TextAsync(_context, courseID, cancellationToken) == null)
+                {
+                    return BadRequest("This course has no session dates. Add its sessions first; the certificate shows the session dates.");
+                }
+
+                var baseUrl = BaseUrl;
+                var queued = _queue.TryQueue(job => job.CourseCertificates(courseID, baseUrl));
+                if (!queued)
+                    await _certificateServices.SendCertificatesAsync(
+                        courseID,
+                        cancellationToken
+                    );
 
                 return Ok(new
                 {
                     Success = true,
-                    Message = "Certificate processing completed.",
+                    Message = queued ? "Certificates queued." : "Certificate processing completed.",
                     CourseID = courseID
                 });
             }
@@ -580,6 +364,7 @@ namespace Ecoex_Academy_Api.Controllers
             }
         }
 
+        [Permit("certificates.send")]
         [HttpPost("send-certificate_userwise")]
         public async Task<IActionResult> SendCertificate1(
    [FromQuery] int courseID,
@@ -593,16 +378,30 @@ namespace Ecoex_Academy_Api.Controllers
                     return BadRequest("Invalid Course ID.");
                 }
 
-                await _certificateServices.SendCertificates_userAsync(
-                    courseID,
-                    obj_participants,
-                    cancellationToken
-                );
+                if (await CertificateDates.TextAsync(_context, courseID, cancellationToken) == null)
+                {
+                    return BadRequest("This course has no session dates. Add its sessions first; the certificate shows the session dates.");
+                }
+
+                // One job for each person, as the Certificates page does.
+                var baseUrl = BaseUrl;
+                var queued = 0;
+                foreach (var person in obj_participants)
+                {
+                    if (!_queue.TryQueue(job => job.Certificate(courseID, person, baseUrl))) break;
+                    queued++;
+                }
+                if (queued < obj_participants.Count || queued == 0)
+                    await _certificateServices.SendCertificates_userAsync(
+                        courseID,
+                        obj_participants.Skip(queued).ToList(),
+                        cancellationToken
+                    );
 
                 return Ok(new
                 {
                     Success = true,
-                    Message = "Certificate processing completed.",
+                    Message = queued > 0 ? "Certificates queued." : "Certificate processing completed.",
                     CourseID = courseID
                 });
             }
@@ -624,6 +423,7 @@ namespace Ecoex_Academy_Api.Controllers
 
 
 
+        [Permit("reminders.send")]
         [HttpPost("schedule-reminder")]
         public async Task<IActionResult> ScheduleReminder(
             [FromQuery] int courseID)
@@ -632,6 +432,9 @@ namespace Ecoex_Academy_Api.Controllers
             {
                 return BadRequest("Invalid Course ID.");
             }
+
+            if (await _context.UpcomingSessionAsync(courseID) == null)
+                return BadRequest($"No upcoming session for course {courseID}. Add it under Sessions.");
             try
             {
                 // -----------------------------------------
@@ -759,6 +562,7 @@ namespace Ecoex_Academy_Api.Controllers
             }
         }
 
+        [Permit("reminders.send")]
         [HttpPost("schedule-reminder_userID")]
         public async Task<IActionResult> ScheduleReminder(
        [FromQuery] int courseID, [FromQuery] int Userid)
@@ -767,6 +571,9 @@ namespace Ecoex_Academy_Api.Controllers
             {
                 return BadRequest("Invalid Course ID.");
             }
+
+            if (await _context.UpcomingSessionAsync(courseID) == null)
+                return BadRequest($"No upcoming session for course {courseID}. Add it under Sessions.");
             try
             {
                 // -----------------------------------------

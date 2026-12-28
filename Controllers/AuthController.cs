@@ -1,4 +1,6 @@
-﻿using Ecoeex_Academy_Api.Data;
+﻿using Ecoex_Academy_Api.Services.Activity;
+using Ecoex_Academy_Api.Services.Access;
+using Ecoeex_Academy_Api.Data;
 using Ecoeex_Academy_Api.Model;
 
 using Microsoft.AspNetCore.Authorization;
@@ -24,10 +26,14 @@ namespace Ecoeex_Academy_Api.Controllers
 
         private readonly PasswordHasher<AdminUser> _passwordHasher;
 
+        private readonly ActivityLogger _activity;
+
         public AuthController(
             AppDbContext context,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            ActivityLogger activity)
         {
+            _activity = activity;
             _context = context;
             _configuration = configuration;
 
@@ -56,7 +62,11 @@ namespace Ecoeex_Academy_Api.Controllers
             var adminUser = new AdminUser
             {
                 Email = request.Email,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = DateTime.UtcNow,
+                RoleId = await _context.tb_Roles
+                    .Where(r => r.Name == Permissions.AdminRole)
+                    .Select(r => (int?)r.RoleId)
+                    .FirstOrDefaultAsync()
             };
 
             adminUser.PasswordHash =
@@ -89,6 +99,7 @@ namespace Ecoeex_Academy_Api.Controllers
 
             if (adminUser == null)
             {
+                await LogSignInAsync(request.Email, null, false);
                 return Unauthorized(new
                 {
                     message = "Invalid email or password."
@@ -101,9 +112,11 @@ namespace Ecoeex_Academy_Api.Controllers
                     adminUser.PasswordHash,
                     request.Password);
 
+            // A switched-off account gets the same answer as a wrong password.
             if (passwordResult ==
-                PasswordVerificationResult.Failed)
+                PasswordVerificationResult.Failed || !adminUser.IsActive)
             {
+                await LogSignInAsync(request.Email, adminUser, false);
                 return Unauthorized(new
                 {
                     message = "Invalid email or password."
@@ -127,6 +140,7 @@ namespace Ecoeex_Academy_Api.Controllers
 
             await _context.SaveChangesAsync();
 
+            await LogSignInAsync(adminUser.Email, adminUser, true);
 
             return Ok(new
             {
@@ -136,6 +150,34 @@ namespace Ecoeex_Academy_Api.Controllers
 
                 refreshToken = refreshToken
             });
+        }
+
+
+        // =========================================================
+        // LOGOUT
+        // =========================================================
+
+        // The browser forgets its tokens itself; this records that the admin signed out.
+        [Authorize(Roles = "Admin")]
+        [AnyAdmin]
+        [HttpPost("logout")]
+        public async Task<IActionResult> Logout()
+        {
+            await _activity.WriteAsync("Logout", "account");
+            return Ok(new { message = "Logged out." });
+        }
+
+
+        private async Task LogSignInAsync(string? email, AdminUser? account, bool success)
+        {
+            var entry = _activity.New("Login", "account", success, success ? "Admin panel" : "Admin panel: wrong email or password");
+            entry.ActorType = account == null ? "Anonymous" : "Staff";
+            entry.ActorId = account?.AdminUserId;
+            entry.ActorEmail = email;
+            if (account?.RoleId != null)
+                entry.RoleName = await _context.tb_Roles.Where(r => r.RoleId == account.RoleId).Select(r => r.Name).FirstOrDefaultAsync();
+            HttpContext.Items[ActivityLogger.Logged] = true;
+            await _activity.WriteAsync(entry);
         }
 
 
@@ -156,7 +198,7 @@ namespace Ecoeex_Academy_Api.Controllers
 
             // Refresh token doesn't exist
 
-            if (adminUser == null)
+            if (adminUser == null || !adminUser.IsActive)
             {
                 return Unauthorized(new
                 {

@@ -1,4 +1,5 @@
-﻿using Ecoeex_Academy_Api.Data;
+﻿using Ecoex_Academy_Api.Services.Access;
+using Ecoeex_Academy_Api.Data;
 using Ecoeex_Academy_Api.Model;
 
 using Microsoft.AspNetCore.Identity;
@@ -20,6 +21,7 @@ namespace Ecoeex_Academy_Api.Controllers
             _passwordHasher = new PasswordHasher<User>();
         }
 
+        [Permit("users.view")]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -43,6 +45,7 @@ namespace Ecoeex_Academy_Api.Controllers
             return Ok(users);
         }
 
+        [Permit("users.view")]
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
         {
@@ -74,6 +77,7 @@ namespace Ecoeex_Academy_Api.Controllers
 
 
 
+        [Permit("users.delete")]
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> Delete(int id)
         {
@@ -84,6 +88,9 @@ namespace Ecoeex_Academy_Api.Controllers
                 return NotFound(new { message = "User not found." });
             }
 
+            var interests = await _context.UserInterestedCourses.AsNoTracking().Where(i => i.UserId == id).ToListAsync();
+            Ecoex_Academy_Api.Services.Admin.RecycleBin.Keep(_context, Ecoex_Academy_Api.Services.Admin.RecycleBin.User, id,
+                $"{user.Name} ({user.Email})", HttpContext.Access().Email, new object[] { user }.Concat(interests));
             _context.tb_Users.Remove(user);
             await _context.SaveChangesAsync();
 

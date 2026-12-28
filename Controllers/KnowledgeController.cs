@@ -1,3 +1,5 @@
+using Ecoex_Academy_Api.Services.Access;
+using Ecoex_Academy_Api.Services.Admin;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -16,6 +18,7 @@ namespace Ecoeex_Academy_Api.Controllers
     [ApiController]
     [Authorize(Roles = "Admin")]
     [Route("api/knowledge")]
+    [Permit("knowledge.view")]
     public class KnowledgeController : ControllerBase
     {
         private readonly AppDbContext _context;
@@ -150,6 +153,7 @@ namespace Ecoeex_Academy_Api.Controllers
             });
         }
 
+        [Permit("knowledge.add")]
         [HttpPost("cards")]
         public async Task<IActionResult> CreateCard(KnowledgeCardRequest request, CancellationToken cancellationToken)
         {
@@ -173,6 +177,7 @@ namespace Ecoeex_Academy_Api.Controllers
             return Ok(new { card.Id });
         }
 
+        [Permit("knowledge.edit")]
         [HttpPut("cards/{id:int}")]
         public async Task<IActionResult> UpdateCard(int id, KnowledgeCardRequest request, CancellationToken cancellationToken)
         {
@@ -227,6 +232,7 @@ namespace Ecoeex_Academy_Api.Controllers
             return null;
         }
 
+        [Permit("knowledge.edit")]
         [HttpPut("cards/{id:int}/page")]
         public async Task<IActionResult> UpdatePage(int id, KnowledgePage page, CancellationToken cancellationToken)
         {
@@ -244,6 +250,7 @@ namespace Ecoeex_Academy_Api.Controllers
             return Ok(new { card.Id });
         }
 
+        [Permit("knowledge.edit")]
         [HttpPut("cards/{id:int}/status")]
         public async Task<IActionResult> SetCardStatus(int id, KnowledgeStatusRequest request, CancellationToken cancellationToken)
         {
@@ -258,6 +265,7 @@ namespace Ecoeex_Academy_Api.Controllers
             return Ok(new { card.Id, card.Status });
         }
 
+        [Permit("knowledge.edit")]
         [HttpPut("cards/{id:int}/move")]
         public async Task<IActionResult> MoveCard(int id, KnowledgeMoveRequest request, CancellationToken cancellationToken)
         {
@@ -272,6 +280,7 @@ namespace Ecoeex_Academy_Api.Controllers
             return Ok(new { id });
         }
 
+        [Permit("knowledge.delete")]
         [HttpDelete("cards/{id:int}")]
         public async Task<IActionResult> DeleteCard(int id, CancellationToken cancellationToken)
         {
@@ -282,6 +291,8 @@ namespace Ecoeex_Academy_Api.Controllers
             card.UpdatedAt = DateTime.Now;
 
             var sections = await Sections.Where(s => s.KnowledgeMasterId == id).ToListAsync(cancellationToken);
+            RecycleBin.Add(_context, RecycleBin.KnowledgeCard, id, card.Title, HttpContext.Access().Email,
+                System.Text.Json.JsonSerializer.Serialize(sections.Select(s => s.Id)));
             foreach (var section in sections)
             {
                 section.IsDeleted = true;
@@ -296,6 +307,7 @@ namespace Ecoeex_Academy_Api.Controllers
         // Sections (knowledge_master_details)
         // ------------------------------------------------------------
 
+        [Permit("knowledge.add")]
         [HttpPost("cards/{cardId:int}/sections")]
         public async Task<IActionResult> CreateSection(int cardId, KnowledgeSectionRequest request, CancellationToken cancellationToken)
         {
@@ -314,6 +326,7 @@ namespace Ecoeex_Academy_Api.Controllers
             return Ok(new { section.Id });
         }
 
+        [Permit("knowledge.edit")]
         [HttpPut("sections/{id:int}")]
         public async Task<IActionResult> UpdateSection(int id, KnowledgeSectionRequest request, CancellationToken cancellationToken)
         {
@@ -359,6 +372,7 @@ namespace Ecoeex_Academy_Api.Controllers
             return null;
         }
 
+        [Permit("knowledge.edit")]
         [HttpPut("sections/{id:int}/status")]
         public async Task<IActionResult> SetSectionStatus(int id, KnowledgeStatusRequest request, CancellationToken cancellationToken)
         {
@@ -373,6 +387,7 @@ namespace Ecoeex_Academy_Api.Controllers
             return Ok(new { section.Id, section.Status });
         }
 
+        [Permit("knowledge.edit")]
         [HttpPut("sections/{id:int}/move")]
         public async Task<IActionResult> MoveSection(int id, KnowledgeMoveRequest request, CancellationToken cancellationToken)
         {
@@ -391,12 +406,15 @@ namespace Ecoeex_Academy_Api.Controllers
             return Ok(new { id });
         }
 
+        [Permit("knowledge.delete")]
         [HttpDelete("sections/{id:int}")]
         public async Task<IActionResult> DeleteSection(int id, CancellationToken cancellationToken)
         {
             var section = await Sections.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
             if (section == null) return Missing("Section");
 
+            var cardTitle = await Cards.Where(c => c.Id == section.KnowledgeMasterId).Select(c => c.Title).FirstOrDefaultAsync(cancellationToken);
+            RecycleBin.Add(_context, RecycleBin.KnowledgeSection, id, $"{section.MenuName} ({cardTitle})", HttpContext.Access().Email, null);
             section.IsDeleted = true;
             section.UpdatedAt = DateTime.Now;
             await _context.SaveChangesAsync(cancellationToken);
@@ -427,6 +445,7 @@ namespace Ecoeex_Academy_Api.Controllers
             });
         }
 
+        [Permit("knowledge.edit")]
         [HttpPut("settings")]
         public async Task<IActionResult> UpdateSettings(KnowledgeSettingsRequest request, CancellationToken cancellationToken)
         {
@@ -460,6 +479,7 @@ namespace Ecoeex_Academy_Api.Controllers
         // Images and preview
         // ------------------------------------------------------------
 
+        [Permit("knowledge.add", "knowledge.edit", "courses.add", "courses.edit")]
         [HttpPost("images")]
         [RequestSizeLimit(KnowledgeImageService.MaxBytes + 64 * 1024)]
         public async Task<IActionResult> UploadImage(IFormFile? file, CancellationToken cancellationToken)
@@ -474,6 +494,7 @@ namespace Ecoeex_Academy_Api.Controllers
             }
         }
 
+        [Permit("knowledge.add", "knowledge.edit")]
         [HttpPost("html-files")]
         [RequestSizeLimit(KnowledgeHtmlService.MaxBytes + 64 * 1024)]
         public async Task<IActionResult> UploadHtml(IFormFile? file, CancellationToken cancellationToken)

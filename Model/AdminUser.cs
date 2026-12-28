@@ -13,5 +13,9 @@ namespace Ecoeex_Academy_Api.Model
 
         public DateTime? RefreshTokenExpiry { get; set; }
 
+        // Added by db/rbac.sql. No role means no access.
+        public int? RoleId { get; set; }
+        public bool IsActive { get; set; } = true;
+
     }
 }

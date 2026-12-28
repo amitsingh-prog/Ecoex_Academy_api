@@ -1,4 +1,6 @@
-﻿using Ecoeex_Academy_Api.Data;
+﻿using Ecoex_Academy_Api.Services.Access;
+using Ecoex_Academy_Api.Services.Academy;
+using Ecoeex_Academy_Api.Data;
 using Ecoeex_Academy_Api.Model;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +15,7 @@ namespace Ecoex_Academy_Api.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Permit("dashboard.view")]
     public class DashboardController : ControllerBase
     {
 
@@ -52,22 +55,23 @@ namespace Ecoex_Academy_Api.Controllers
 
                 // ============================================================
                 // 1. TODAY REGISTRATION
-                //    Breakdown by Google / Email
+                //    Verified users who signed up today, by Google / Email.
+                //    Same rule as Total Registration and the chart.
                 // ============================================================
 
-                var todayRegistration = await todayOrders
-                    .Join(
-                        _context.tb_Users.AsNoTracking(),
-                        o => o.PayerUserId,
-                        u => u.UserId,
-                        (o, u) => new
-                        {
-                            u.UserId,
-                            AuthProvider = string.IsNullOrWhiteSpace(u.AuthProvider)
-                                ? "email"
-                                : u.AuthProvider
-                        })
-                    .Distinct()
+                var todayRegistration = await _context.tb_Users
+                    .AsNoTracking()
+                    .Where(u =>
+                        (u.EmailVerified == true || u.MobileVerified == true) &&
+                        u.CreatedAt >= today &&
+                        u.CreatedAt < tomorrow)
+                    .Select(u => new
+                    {
+                        u.UserId,
+                        AuthProvider = string.IsNullOrWhiteSpace(u.AuthProvider)
+                            ? "email"
+                            : u.AuthProvider
+                    })
                     .ToListAsync(cancellationToken);
 
 
@@ -111,7 +115,7 @@ namespace Ecoex_Academy_Api.Controllers
                     todayRevenueOrders.Sum(x => x.TotalAmount);
 
                 var todayGst =
-                    todayRevenueOrders.Sum(x => x.GstAmount);
+                    todayRevenueOrders.Sum(x => CoursePricing.GstIn(x.TotalAmount, x.GstAmount));
 
 
                 // ============================================================
@@ -239,7 +243,7 @@ namespace Ecoex_Academy_Api.Controllers
                     totalRevenueOrders.Sum(x => x.TotalAmount);
 
                 var totalGst =
-                    totalRevenueOrders.Sum(x => x.GstAmount);
+                    totalRevenueOrders.Sum(x => CoursePricing.GstIn(x.TotalAmount, x.GstAmount));
 
 
                 // ============================================================
@@ -441,7 +445,7 @@ namespace Ecoex_Academy_Api.Controllers
                 .ToListAsync(cancellationToken);
 
             var amount = confirmedOrders.Sum(o => o.TotalAmount);
-            var gst = confirmedOrders.Sum(o => o.GstAmount);
+            var gst = confirmedOrders.Sum(o => CoursePricing.GstIn(o.TotalAmount, o.GstAmount));
 
             return new RevenueSummary
             {
@@ -1490,6 +1494,7 @@ namespace Ecoex_Academy_Api.Controllers
             public string SocialMedia { get; set; } = string.Empty;
             public int VisitingCount { get; set; }
         }
+        [Permit("dashboard.add")]
         [HttpPost("insert-social-cards")]
         public async Task<ActionResult> InsertData(SocialMediaCountRequest obj)
         {
@@ -1519,6 +1524,7 @@ namespace Ecoex_Academy_Api.Controllers
         }
 
 
+        [Permit("dashboard.edit")]
         [HttpPut("update-social-cards")]
         public async Task<ActionResult> UpdateData(SocialMediaCountRequest obj)
         {

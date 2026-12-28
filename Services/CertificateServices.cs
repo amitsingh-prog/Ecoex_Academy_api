@@ -2,6 +2,7 @@
 using Ecoeex_Academy_Api.Services;
 using Ecoex_Academy_Api.DTO;
 using Ecoex_Academy_Api.Enums;
+using Ecoex_Academy_Api.Services.Admin;
 using Ecoex_Academy_Api.Model;
 using Microsoft.EntityFrameworkCore;
 using SkiaSharp;
@@ -76,6 +77,14 @@ namespace Ecoex_Academy_Api.Services
                         course.Name
                     );
 
+
+                    // The date printed on the certificate comes from the course's sessions.
+                    string? dateText = await CertificateDates.TextAsync(context, course.CourseID, cancellationToken);
+                    if (dateText == null)
+                    {
+                        _logger.LogWarning("Course {CourseId} has no session dates, so no certificates were made.", course.CourseID);
+                        continue;
+                    }
 
                     // -------------------------------------------------
                     // GET SESSION PARTICIPANTS
@@ -256,7 +265,8 @@ namespace Ecoex_Academy_Api.Services
                                     course.Name,
                                     user.Name,
                                     user.UserId,
-                                    certificate.CertificateId
+                                    certificate.CertificateId,
+                                    dateText
                                 );
 
 
@@ -480,6 +490,14 @@ namespace Ecoex_Academy_Api.Services
                     );
 
 
+                    // The date printed on the certificate comes from the course's sessions.
+                    string? dateText = await CertificateDates.TextAsync(context, course.CourseID, cancellationToken);
+                    if (dateText == null)
+                    {
+                        _logger.LogWarning("Course {CourseId} has no session dates, so no certificates were made.", course.CourseID);
+                        continue;
+                    }
+
                     // -------------------------------------------------
                     // GET SESSION PARTICIPANTS
                     // -------------------------------------------------
@@ -510,6 +528,8 @@ namespace Ecoex_Academy_Api.Services
                     {
                         if (cancellationToken.IsCancellationRequested)
                             break;
+
+                        int? participantId = sessionParticipant.ParticipantId;
 
                         try
                         {
@@ -543,12 +563,31 @@ namespace Ecoex_Academy_Api.Services
                             // CHECK EXISTING CERTIFICATE
                             // -----------------------------------------
 
+                            // A list without participant ids: the person's row for this course is used.
+                            participantId ??= await context.tb_SessionParticipant
+                                .Where(p => p.UserID == user.UserId && p.CourseID == course.CourseID)
+                                .Select(p => (int?)p.Id)
+                                .FirstOrDefaultAsync(cancellationToken);
+
+                            if (participantId == null)
+                            {
+                                skipped++;
+
+                                _logger.LogWarning(
+                                    "No session participant row. UserId: {UserId}, CourseId: {CourseId}",
+                                    user.UserId,
+                                    course.CourseID
+                                );
+
+                                continue;
+                            }
+
                             var certificate =
                                 await context.tb_Certificate
                                     .FirstOrDefaultAsync(
                                         x =>
                                             x.ParticipantId ==
-                                            sessionParticipant.ParticipantId
+                                            participantId
                                             &&
                                             x.CourseID ==
                                             course.CourseID,
@@ -585,7 +624,7 @@ namespace Ecoex_Academy_Api.Services
                                 certificate =
                                     new Certificate
                                     {
-                                        ParticipantId = sessionParticipant.ParticipantId ?? certificate.ParticipantId,
+                                        ParticipantId = participantId.Value,
 
                                         CourseID =
                                             course.CourseID,
@@ -656,7 +695,8 @@ namespace Ecoex_Academy_Api.Services
                                     course.Name,
                                     user.Name,
                                     user.UserId,
-                                    certificate.CertificateId
+                                    certificate.CertificateId,
+                                    dateText
                                 );
 
 
@@ -766,7 +806,7 @@ namespace Ecoex_Academy_Api.Services
                                         .FirstOrDefaultAsync(
                                             x =>
                                                 x.ParticipantId ==
-                                                sessionParticipant.ParticipantId
+                                                participantId
                                                 &&
                                                 x.CourseID ==
                                                 course.CourseID,
@@ -837,7 +877,8 @@ namespace Ecoex_Academy_Api.Services
             string courseName,
             string participantName,
             int userId,
-            string certificateId)
+            string certificateId,
+            string dateText)
         {
             // TEMPLATE PATH
             string templatePath = System.IO.Path.Combine(
@@ -881,12 +922,8 @@ namespace Ecoex_Academy_Api.Services
                 "Alice-Regular.ttf"
             );
 
-            // DATE (example logic; keep as-is or update)
-            string date = "conducted on 12-13 Sep 2026";
-            if (CourseId == 1)
-            {
-                date = "conducted on 19-20 Sep 2026";
-            }
+            // DATE: from the course's session dates
+            string date = dateText;
 
             // Run CPU-bound image work on background thread
             await Task.Run(() =>

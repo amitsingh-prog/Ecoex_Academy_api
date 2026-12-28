@@ -3,3 +3,6 @@ bin/
 .vs/
 appsettings.Development.json
 appsettings.Production.json
+
+# Local test mail and private payment screenshots
+App_Data/

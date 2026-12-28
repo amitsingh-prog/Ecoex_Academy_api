@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Ecoeex_Academy_Api.Model;
+using Microsoft.AspNetCore.Mvc;
 using System;
 using static Ecoeex_Academy_Api.Services.Email_Services;
 
@@ -13,13 +14,12 @@ namespace Ecoeex_Academy_Api.Services
 
         Task<Response> SendPaymentSuccessEmailAsync(int PaymentId);
         Task<Response> SendPaymentApprovedEmailAsync(int PaymentId);
+        Task<byte[]?> GetPaymentReceiptAsync(int PaymentId);
         Task<Response> SendPaymentRejectEmailAsync(int PaymentId);
 
         Task<Response> SendZoomLinkEmail(int userId, string zoomLink, string courseName, DateTime startDateTime, DateTime? endDateTime);
-        Task<Response> SendCourse1ZoomEmail(int userId, string zoomLink, string courseName, DateTime startDateTime, DateTime? endDateTime);
-        Task<Response> SendCourse2ZoomEmail(int userId, string zoomLink, string courseName, DateTime startDateTime, DateTime? endDateTime);
-        Task<Response> SendCourse2ReminderEmail(int userId, DateTime StartDateTime);
-        Task<Response> SendCourse1ReminderEmail(int userId, DateTime StartDateTime, DateTime EndDateTime);
+        Task<Response> SendSessionZoomEmail(int userId, CourseSession session, string courseName);
+        Task<Response> SendSessionReminderEmail(int userId, CourseSession session, string courseName);
 
         Task<Response> SendCertificateEmail(int userId, string certificateId, string courseName, string? certificateFilePath);
 
